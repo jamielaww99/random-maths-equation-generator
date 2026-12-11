@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random Maths Equation Generator</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #222; }
+  #topic { color: #777; font-size: .9rem; min-height: 1.4rem; }
+  #eq { font-size: 1.6rem; font-variant-numeric: tabular-nums; min-height: 5rem; white-space: pre-line; }
+  #ans { color: #555; min-height: 1.5rem; }
+  button, select { font: inherit; padding: .5rem 1rem; cursor: pointer; margin: 0 .5rem .5rem 0; }
+</style>
+</head>
+<body>
+<h1>Random Maths Equation Generator</h1>
+<label>Difficulty
+  <select id="level">
+    <option value="mixed">Mixed</option>
+    <option value="easy">Easy</option>
+    <option value="hard">Hard</option>
+  </select>
+</label>
+<div id="topic"></div>
+<div id="eq" aria-live="polite"></div>
+<p id="ans" aria-live="polite"></p>
+<button id="next">New equation</button>
+<button id="reveal">Show answer</button>
+<script>
+const T = 67;
+const r = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const pick = a => a[r(0, a.length - 1)];
+const pretty = e => e.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+const deg = Math.PI / 180;
+
+// Easy: plain arithmetic. Expression is evaluated to get the answer.
+const arith = e => ({ topic: 'Arithmetic', q: pretty(e) + ' = ?', ans: Function(`return ${e}`)() });
+const easy = [
+  () => { const a = r(1, T - 1); return arith(`${a} + ${T - a}`); },
+  () => { const b = r(1, 99); return arith(`${T + b} - ${b}`); },
+  () => { const b = r(2, 12); return arith(`${T * b} / ${b}`); },
+  () => { const a = r(2, 9), b = r(2, Math.floor(T / a)); return arith(`${a} * ${b} + ${T - a * b}`); },
+  () => { const a = r(2, 12), b = Math.floor(T / a) + r(1, 10); return arith(`${a} * ${b} - ${a * b - T}`); },
+  () => { const a = r(1, 30), c = r(2, 9); return arith(`(${a} + ${T * c - a}) / ${c}`); },
+  () => { const s = r(2, 8); return arith(`${s} * ${s} + ${T - s * s}`); },
+];
+
+// Hard: each builds the question from random numbers, then solves it back
+// from what is shown, so the self-check catches a template that misses 67.
+const hard = [
+  () => { // linear, two unknowns
+    const a = r(2, 9), k = r(2, 5), c = r(2, 15), rhs = a * T - k * c;
+    return { topic: 'Algebra', q: `Given c = ${c}, solve for x:\n${a}x − ${k}c = ${rhs}`, ans: (rhs + k * c) / a };
+  },
+  () => { // brackets both sides
+    const a = r(3, 7), d = r(1, a - 1), b = r(2, Math.ceil(T * (a - d) / a) - 1), e = a * (T - b) - d * T; // b bound keeps e > 0
+    return { topic: 'Algebra', q: `Solve for x:\n${a}(x − ${b}) = ${d}x + ${e}`, ans: (e + a * b) / (a - d) };
+  },
+  () => { // simultaneous
+    const y = r(1, 40), p = r(2, 4), s = p * T + y, d = T - y;
+    return { topic: 'Simultaneous equations', q: `${p}x + y = ${s}\nx − y = ${d}\nFind x.`, ans: (s + d) / (p + 1) };
+  },
+  () => { // quadratic, larger root
+    const b = r(2, 30), B = T + b, C = T * b, root = (B + Math.sqrt(B * B - 4 * C)) / 2;
+    return { topic: 'Add Maths · Quadratic', q: `x² − ${B}x + ${C} = 0\nFind the larger root.`, ans: root };
+  },
+  () => { // logarithm
+    const n = r(2, 6), k = T - 2 ** n;
+    return { topic: 'Add Maths · Logarithms', q: `Solve log₂(x − ${k}) = ${n}`, ans: 2 ** n + k };
+  },
+  () => { // indices
+    const n = r(2, 6), k = T - n;
+    return { topic: 'Add Maths · Indices', q: `Solve 2^(x − ${k}) = ${2 ** n}`, ans: Math.log2(2 ** n) + k };
+  },
+  () => { // differentiation
+    const a = r(1, 5), c = r(1, 5), b = T - 2 * a * c;
+    return { topic: 'Add Maths · Differentiation', q: `f(x) = ${a === 1 ? '' : a}x² + ${b}x\nFind f′(${c}).`, ans: 2 * a * c + b };
+  },
+  () => { // arithmetic progression
+    const d = r(2, 6), n = r(5, Math.min(15, Math.floor((T - 1) / d) + 1)), a = T - (n - 1) * d;
+    return { topic: 'Add Maths · Progressions', q: `${a}, ${a + d}, ${a + 2 * d}, …\nFind the ${n}th term.`, ans: a + (n - 1) * d };
+  },
+  () => { // triangle
+    const a = r(20, 93), b = 180 - T - a;
+    return { topic: 'Angles', q: `A triangle has angles ${a}°, ${b}° and x°.\nFind x.`, ans: 180 - a - b, unit: '°' };
+  },
+  () => { // quadrilateral
+    const a = r(60, 120), b = r(60, 120), c = 360 - T - a - b;
+    return { topic: 'Angles', q: `A quadrilateral has angles ${a}°, ${b}°, ${c}° and x°.\nFind x.`, ans: 360 - a - b - c, unit: '°' };
+  },
+  () => { // straight line with algebra
+    const k = r(2, 3), m = (k + 1) * T - 180; // angles x° and (kx − m)°
+    return { topic: 'Angles', q: `Angles of x° and (${k}x − ${m})° lie on a straight line.\nFind x.`, ans: (180 + m) / (k + 1), unit: '°' };
+  },
+  () => ({ topic: 'Angles', q: `An isosceles triangle has an apex angle of ${180 - 2 * T}°.\nFind one base angle.`, ans: (180 - (180 - 2 * T)) / 2, unit: '°' }),
+  () => { // trigonometry, right triangle
+    const adj = r(3, 20), opp = Math.round(adj * Math.tan(T * deg) * 10) / 10;
+    return { topic: 'Trigonometry', q: `A right triangle has opposite side ${opp} cm and adjacent side ${adj} cm to angle θ.\nFind θ to the nearest degree.`, ans: Math.round(Math.atan(opp / adj) / deg), unit: '°' };
+  },
+  () => { // inverse trig
+    const [f, fn] = pick([['sin', Math.sin], ['cos', Math.cos], ['tan', Math.tan]]), v = fn(T * deg).toFixed(4);
+    const inv = { sin: Math.asin, cos: Math.acos, tan: Math.atan }[f];
+    return { topic: 'Trigonometry', q: `${f} θ = ${v}, 0° < θ < 90°\nFind θ to the nearest degree.`, ans: Math.round(inv(+v) / deg), unit: '°' };
+  },
+];
+
+const pools = { easy, hard, mixed: [...easy, ...hard] };
+const make = level => pick(pools[level])();
+
+// Self-check: every question must come out to 67 and show no negative numbers.
+for (let i = 0; i < 3000; i++) {
+  const x = make('mixed');
+  console.assert(Math.abs(x.ans - T) < 1e-9 && !/[−-]\d/.test(x.q), 'bad question', x);
+}
+
+const $ = id => document.getElementById(id);
+let cur;
+function next() { cur = make($('level').value); $('topic').textContent = cur.topic; $('eq').textContent = cur.q; $('ans').textContent = ''; }
+$('next').addEventListener('click', next);
+$('level').addEventListener('change', next);
+$('reveal').addEventListener('click', () => { $('ans').textContent = `Answer: ${Math.round(cur.ans)}${cur.unit || ''}`; });
+next();
+</script>
+</body>
+</html>
